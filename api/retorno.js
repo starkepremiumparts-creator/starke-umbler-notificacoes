@@ -571,7 +571,52 @@ function localizarConsultorPorEtiqueta(
   }
 
 
-  return null;
+  // Filiais: fallback opt-in. Nunca substitui o consultor individual
+  // identificado acima e não cria um segundo envio para a mesma mensagem.
+  const filiais = [
+    { etiqueta: "campinas", nome: "Stärke Campinas", telefone: process.env.CONSULTOR_CAMPINAS_PHONE },
+    { etiqueta: "santos", nome: "Stärke Santos", telefone: process.env.CONSULTOR_SANTOS_PHONE },
+    { etiqueta: "sorocaba", nome: "Stärke Sorocaba", telefone: process.env.CONSULTOR_SOROCABA_PHONE },
+  ];
+
+  const correspondencias = filiais.filter(
+    (filial) => etiquetasContato.includes(filial.etiqueta)
+  );
+
+  // Não escolher arbitrariamente um destinatário se houver duas filiais.
+  if (correspondencias.length !== 1) {
+    if (correspondencias.length > 1) {
+      console.warn("RETORNO FILIAIS: etiquetas ambiguas");
+    }
+    return null;
+  }
+
+  const filial = correspondencias[0];
+  const ativas = String(process.env.RETORNO_FILIAIS_ATIVAS || "")
+    .split(/[,;\r\n]/)
+    .map(normalizarTextoComparacao)
+    .filter(Boolean);
+
+  if (!ativas.includes(filial.etiqueta)) {
+    return null;
+  }
+
+  const telefone = normalizarTelefone(filial.telefone);
+  if (!telefone || telefone === normalizarTelefone(process.env.CENTRAL_PHONE)) {
+    console.warn("RETORNO FILIAIS: telefone invalido ou igual a Central", filial.etiqueta);
+    return null;
+  }
+
+  // Reutiliza a identidade autorizada do telefone, inclusive quando ele
+  // tambem pertence a um consultor individual, para preservar as respostas.
+  const destino = consultores.get(telefone);
+  if (!destino) {
+    console.warn("RETORNO FILIAIS: telefone nao cadastrado", filial.etiqueta);
+    return null;
+  }
+
+  console.log("RETORNO FILIAIS: destino por etiqueta", filial.etiqueta);
+  return destino;
 }
 
 
